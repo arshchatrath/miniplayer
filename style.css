@@ -1,0 +1,311 @@
+﻿:root {
+  --accent: rgb(170, 160, 255);
+  --bass: 0;      /* 0..1, smoothed low-end energy, set from app.js */
+  --level: 0;     /* 0..1, overall loudness */
+  --ease: cubic-bezier(.22, 1, .36, 1);
+  --serif: 'Instrument Serif', Georgia, serif;
+  --sans: 'Geist', 'Segoe UI Variable', system-ui, sans-serif;
+  --mono: 'Geist Mono', Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+body { font-family: var(--sans); color: #fff; -webkit-font-smoothing: antialiased; user-select: none;
+  text-shadow: 0 1px 2px rgba(0,0,0,.35), 0 0 14px rgba(0,0,0,.25); } /* legible over any desktop */
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; -webkit-app-region: no-drag; }
+/* Never display:none on the defs, or Chromium drops the filters. */
+.defs { position: absolute; width: 0; height: 0; }
+
+/* Live refracted desktop, drawn by a WebGL shader in app.js. Transparent until the first frame,
+   so Windows acrylic shows through as the fallback. */
+.glass { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .6s; }
+.glass.on { opacity: 1; }
+
+/* ---------- card: short side is always 340 design px; app.js sets zoom/width/height ---------- */
+#card {
+  position: fixed; top: 0; left: 0; width: 340px; height: 340px; overflow: hidden; isolation: isolate; container-type: size;
+  display: grid; padding: 18px; column-gap: 20px; row-gap: 10px;
+  grid-template: "head" auto "stage" 1fr "foot" auto / minmax(0, 1fr);
+  /* thick-glass body: brighter where light enters top-left, deeper toward the bottom */
+  background:
+    radial-gradient(120% 80% at 0% 0%, rgba(255,255,255,.16), transparent 55%),
+    linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,.02) 45%, rgba(8,10,20,.28) 100%),
+    rgba(10, 12, 20, .06);
+
+  animation: enter 1.1s var(--ease) both;
+}
+#card.wide { grid-template: "art head" auto "art stage" 1fr "art foot" auto / auto minmax(0, 1fr); }
+@keyframes enter { from { opacity: 0; transform: scale(.94); filter: blur(10px); } }
+
+/* Drag area stops short of the edges so Windows still resizes from the border. */
+.drag { position: absolute; inset: 6px; -webkit-app-region: drag; z-index: 0; }
+.head, .stage, .foot, .side-art { position: relative; z-index: 1; }
+
+/* ---------- glass: the real desktop shows through (Windows acrylic); light catches it on beats ---------- */
+.pulse {
+  position: absolute; inset: 0; z-index: -3; opacity: 0; will-change: opacity; pointer-events: none;
+  background:
+    radial-gradient(70% 55% at 50% -10%, rgba(255,255,255,.45), transparent 70%),
+    radial-gradient(60% 45% at 50% 115%, color-mix(in srgb, var(--accent) 45%, transparent), transparent 70%);
+}
+@keyframes fade { from { opacity: 0; } }
+.grain {
+  position: absolute; inset: 0; z-index: -1; opacity: .05; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+#fx { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+
+/* ---------- glass surface: bevel, specular sweep, light running round the rim ---------- */
+#card::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 10;
+  box-shadow:
+    inset 1.5px 1.5px 0 rgba(255,255,255,.55),
+    inset -1px -1px 0 rgba(255,255,255,.18),
+    inset 0 0 0 1px rgba(255,255,255,.08),
+    inset 0 0 24px rgba(255,255,255,.10),
+    inset 0 -40px 60px -30px rgba(0,0,0,.40),
+    inset 0 40px 60px -45px rgba(255,255,255,.35);
+}
+.sheen {
+  position: absolute; inset: 0; z-index: 9; pointer-events: none; mix-blend-mode: soft-light;
+  background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%);
+  transform: translateX(-120%);
+}
+.hover .sheen { animation: sweep 2.6s var(--ease) .1s 1; }
+@keyframes sweep { 0% { transform: translateX(-120%); } 30%, 100% { transform: translateX(120%); } }
+@property --spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.rim {
+  position: absolute; inset: 0; z-index: 11; pointer-events: none; padding: 1.5px;
+  background: conic-gradient(from var(--spin), transparent 0 55%, color-mix(in srgb, var(--accent) 80%, #fff) 70%, #fff 75%, transparent 90%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  opacity: 0; transition: opacity .8s var(--ease);
+}
+.hover .rim { opacity: .7; animation: spin 7s linear infinite; }
+
+/* Chrome (lyrics chip, close, resize grip) only appears while the pointer is over the widget. */
+.tools, .grip { opacity: 0; transition: opacity .5s var(--ease); }
+.hover .tools { opacity: 1; }
+.hover .grip { opacity: .35; }
+@keyframes spin { to { --spin: 360deg; } }
+
+/* Ring burst on track change, and smaller shockwaves on beats. */
+.ripple, .shock {
+  position: absolute; border-radius: 18px; pointer-events: none; z-index: -2; opacity: 0;
+  border: 1.5px solid var(--accent); box-shadow: 0 0 40px var(--accent), inset 0 0 30px var(--accent);
+}
+.ripple.go { animation: ripple 1.6s var(--ease); }
+@keyframes ripple { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(9); border-radius: 50%; } }
+.shock { border-width: 1px; border-color: color-mix(in srgb, var(--accent) 60%, #fff); box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 50%, transparent); filter: blur(.6px); animation: shock 2.2s cubic-bezier(.16,1,.3,1) forwards; }
+@keyframes shock { 0% { opacity: 0; transform: scale(1); } 12% { opacity: .45; } 100% { opacity: 0; transform: scale(3.6); border-radius: 50%; } }
+
+/* ---------- art ---------- */
+.thumb, .side-art, .hero-art {
+  position: relative; overflow: hidden; background: rgba(255,255,255,.08);
+  box-shadow: 0 14px 30px -8px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.15);
+}
+.thumb::after, .side-art::after, .hero-art::after { /* glass reflection over the cover */
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255,255,255,.35), transparent 40%, transparent 70%, rgba(255,255,255,.08));
+  box-shadow: inset 1px 1px 0 rgba(255,255,255,.4);
+  border-radius: inherit;
+}
+.thumb img, .side-art img, .hero-art img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  animation: artIn 1s var(--ease) both;
+}
+@keyframes artIn { from { clip-path: inset(100% 0 0 0); transform: scale(1.3); } to { clip-path: inset(0); } }
+.thumb { flex: none; width: 58px; height: 58px; border-radius: 14px; }
+.side-art {
+  grid-area: art; display: none; width: min(calc(100cqh - 36px), 40cqw); aspect-ratio: 1; border-radius: 22px; align-self: center;
+  will-change: scale;
+}
+.wide .side-art { display: block; }
+.wide .thumb, #card:not(.show-lyrics) .thumb, #card:not(.has-lyrics) .thumb { display: none; }
+
+/* ---------- header ---------- */
+.head { grid-area: head; display: flex; gap: 13px; align-items: center; min-width: 0; }
+.meta { min-width: 0; flex: 1; }
+.kicker { display: flex; align-items: center; gap: 7px; font: 500 9.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; opacity: .6; }
+.eq { display: inline-flex; gap: 2px; align-items: flex-end; height: 9px; }
+.eq b { width: 2px; height: 30%; border-radius: 1px; background: var(--accent); filter: brightness(1.6); }
+.eq b { height: 100%; transform-origin: bottom; transform: scaleY(.25); } /* driven by the audio in app.js */
+.title {
+  margin: 6px 0 3px; font: 400 25px/1.05 var(--serif); letter-spacing: -.01em; white-space: nowrap; overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent);
+}
+.wide .title { font-size: 30px; }
+.title .w > span { display: inline-block; animation: rise .9s var(--ease) both; }
+@keyframes rise { from { transform: translateY(105%) rotate(8deg); opacity: 0; filter: blur(6px); } }
+.artist { margin: 0; font-size: 12.5px; opacity: .62; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: fade 1s var(--ease) .25s both; }
+
+.tools { align-self: flex-start; display: flex; gap: 6px; align-items: center; }
+.chip {
+  display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px 0 7px; border-radius: 11px;
+  font: 500 9.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+  background: rgba(255,255,255,.07); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), inset 0 0 0 1px rgba(255,255,255,.08);
+  opacity: .55; transition: opacity .3s, background .4s var(--ease), color .4s;
+}
+.chip:hover { opacity: 1; }
+.chip svg { width: 11px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; fill: none; }
+.chip[aria-pressed="true"] { opacity: 1; background: rgba(255,255,255,.92); color: #111; box-shadow: 0 0 16px -2px var(--accent); }
+.close {
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  opacity: .35; transition: opacity .3s, background .3s, transform .5s var(--ease);
+}
+.close:hover { opacity: 1; background: rgba(255,255,255,.14); transform: rotate(90deg); }
+.close svg { width: 10px; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; }
+.idle .chip { visibility: hidden; }
+
+/* ---------- stage: lyrics / hero / empty ---------- */
+.stage { grid-area: stage; min-height: 0; container-type: size; }
+.lyrics {
+  position: absolute; inset: 0; overflow: hidden; display: none;
+  -webkit-mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent);
+}
+.show-lyrics.has-lyrics .lyrics { display: block; }
+.lines { transition: transform .8s var(--ease); will-change: transform; }
+.lines p {
+  margin: 0; padding: 5px 0; font-size: 17px; font-weight: 600; line-height: 1.22; letter-spacing: -.015em;
+  opacity: .22; filter: blur(1.4px); transform: scale(.93); transform-origin: left center;
+  transition: opacity .7s var(--ease), filter .7s var(--ease), transform .7s var(--ease);
+}
+.wide .lines p { font-size: 19px; }
+.lines p.near { opacity: .45; filter: blur(.5px); }
+.lines p.on {
+  opacity: 1; transform: none;
+  color: transparent; -webkit-background-clip: text; background-clip: text; text-shadow: none;
+  background-image: linear-gradient(90deg, #fff calc(var(--p, 0%) - 6%), rgba(255,255,255,.38) calc(var(--p, 0%) + 6%));
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 65%, transparent));
+}
+
+.hero { position: absolute; inset: 0; display: grid; place-items: center; }
+.show-lyrics.has-lyrics .hero, .idle .hero { display: none; }
+.hero-art {
+  width: min(78cqw, 100cqh); aspect-ratio: 1; border-radius: 18px; will-change: scale;
+}
+.wide .hero { display: none; }
+
+.empty { display: none; position: absolute; inset: 0; place-items: center; }
+.idle .empty { display: grid; }
+.empty p { position: relative; margin: 0; font: 400 34px/1 var(--serif); letter-spacing: -.01em; animation: breathe 4s ease-in-out infinite alternate; }
+.empty em { opacity: .55; }
+.blob { /* a lava-lamp drop that keeps changing shape while idle */
+  position: absolute; width: 150px; height: 150px; filter: blur(22px); opacity: .7;
+  background: radial-gradient(circle at 30% 30%, #fff, var(--accent) 45%, transparent 70%);
+  animation: morph 9s ease-in-out infinite alternate, orbit 14s linear infinite;
+}
+@keyframes morph {
+  0% { border-radius: 42% 58% 70% 30% / 45% 45% 55% 55%; }
+  50% { border-radius: 70% 30% 46% 54% / 30% 39% 61% 70%; }
+  100% { border-radius: 30% 70% 39% 61% / 61% 30% 70% 39%; }
+}
+@keyframes orbit { to { transform: rotate(360deg) translateX(30px) rotate(-360deg); } }
+@keyframes breathe { to { opacity: .45; } }
+.idle .head .meta, .idle .thumb, .idle .foot, .idle .side-art { opacity: 0; pointer-events: none; }
+
+/* ---------- footer ---------- */
+.foot { grid-area: foot; transition: opacity .6s; }
+.progress { display: flex; align-items: center; gap: 10px; font: 400 9.5px/1 var(--mono); opacity: .75; font-variant-numeric: tabular-nums; }
+.track { position: relative; flex: 1; height: 2px; border-radius: 2px; background: rgba(255,255,255,.16); }
+.bar { height: 100%; border-radius: 2px; transform-origin: left; transform: scaleX(var(--prog, 0)); background: linear-gradient(90deg, #fff, color-mix(in srgb, var(--accent) 50%, #fff)); }
+.dot {
+  position: absolute; top: 50%; left: calc(var(--prog, 0) * 100%); width: 6px; height: 6px; margin: -3px 0 0 -3px;
+  border-radius: 50%; background: #fff;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 12px 2px var(--accent);
+}
+
+.controls { margin-top: 12px; display: flex; justify-content: center; align-items: center; gap: 22px; }
+.btn {
+  position: relative; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center;
+  background:
+    radial-gradient(120% 90% at 30% 20%, rgba(255,255,255,.32), rgba(255,255,255,.06) 55%, rgba(255,255,255,.12) 100%);
+  box-shadow: inset 1.5px 1.5px 0 rgba(255,255,255,.45), inset -1px -1px 0 rgba(255,255,255,.12), inset 0 0 12px rgba(255,255,255,.08), 0 8px 20px -8px rgba(0,0,0,.5);
+  transition: transform .5s var(--ease), background .3s;
+}
+.btn:hover { background: rgba(255,255,255,.18); }
+.btn svg { width: 18px; height: 18px; fill: #fff; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+/* Play button as a plain silver CD: rainbow sheen, clear ring, hub holding the icon. */
+.btn.play { width: 60px; height: 60px; background: none; box-shadow: 0 10px 28px -6px color-mix(in srgb, var(--accent) 80%, transparent); }
+.btn.play:hover { background: none; }
+.disc {
+  position: absolute; inset: 0; border-radius: 50%; overflow: hidden; will-change: rotate;
+  background:
+    conic-gradient(from 200deg, #e9ecf2, #b9bfca, #f7f8fb, #a9b0bc, #eef0f5, #c3c8d2, #e9ecf2);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.35), inset 0 0 6px rgba(0,0,0,.4);
+}
+.disc::before { /* diffraction rainbow + grooves */
+  content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: .7;
+  background:
+    conic-gradient(from 20deg, transparent, rgba(255,0,170,.45), rgba(0,200,255,.5), rgba(255,255,120,.45), transparent 40%,
+      transparent 50%, rgba(0,255,200,.4), rgba(255,80,0,.4), transparent 90%),
+    repeating-radial-gradient(circle, rgba(255,255,255,.08) 0 1px, transparent 1px 3px);
+}
+.disc::after { /* clear inner ring and centre hole */
+  content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle, transparent 0 4px, rgba(230,235,245,.92) 4.5px 11px, rgba(255,255,255,.25) 11.5px 15px, transparent 15.5px);
+}
+.btn.play::before { /* halo that breathes with the music */
+  content: ''; position: absolute; inset: -6px; border-radius: 50%; z-index: -1; filter: blur(6px);
+  background: conic-gradient(var(--accent), #fff, var(--accent), transparent, var(--accent));
+  opacity: 0; transition: opacity .6s; will-change: transform, opacity;
+}
+
+.playing .btn.play::before { opacity: var(--halo, .35); transform: scale(var(--halo-s, .94)); }
+.btn.play svg { position: absolute; width: 11px; height: 11px; fill: #111; stroke: none; z-index: 1; transition: transform .5s var(--ease), opacity .3s; }
+.i-pause, .playing .i-play { opacity: 0; transform: scale(.4) rotate(-90deg); }
+.playing .i-pause { opacity: 1; transform: none; }
+
+.grip {
+  position: absolute; right: 8px; bottom: 8px; width: 16px; height: 16px; display: grid; place-items: center; z-index: 12;
+  -webkit-app-region: no-drag; cursor: nwse-resize;
+}
+.grip:hover { opacity: .9; }
+.grip svg { width: 10px; stroke: #fff; stroke-width: 1.3; stroke-linecap: round; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+.chip, .btn { text-shadow: none; }
+
+/* Title block: always centred in its column and sized from the card's width (cqw), so it grows,
+   shrinks and wraps to two balanced lines as the window is resized. The small cover and the tools are
+   pinned to the sides so they never push the title off-centre. */
+.head { justify-content: center; text-align: center; }
+.meta { flex: 1 1 auto; }
+#card.show-lyrics.has-lyrics:not(.wide) .meta { padding-inline: 66px; }
+.thumb { position: absolute; left: 0; top: 50%; translate: 0 -50%; }
+.tools { position: absolute; top: -6px; right: -6px; }
+.kicker { justify-content: center; }
+.title {
+  white-space: normal; text-wrap: balance; -webkit-mask-image: none;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  font-size: clamp(20px, 7.4cqw, 46px); line-height: 1.02;
+}
+.wide .title { font-size: clamp(22px, 5.4cqw, 46px); }
+.title .w { display: inline-block; white-space: nowrap; }
+.artist { font-size: clamp(11px, 3.6cqw, 17px); }
+.wide .artist { font-size: clamp(12px, 2.6cqw, 17px); }
+
+/* Wide without lyrics: no empty middle row; title, progress and controls sit together by the cover. */
+#card.wide.no-lyrics { grid-template: "art ." 1fr "art head" auto "art foot" auto "art ." 1fr / auto minmax(0, 1fr); row-gap: 14px; }
+#card.wide.no-lyrics .stage { display: none; }
+
+/* Mini strip (window under 170px tall): cover | title over a row of progress + controls. */
+#card.mini { padding: 12px; column-gap: 14px; row-gap: 8px; grid-template: "art head" 1fr "art foot" auto / auto minmax(0, 1fr); }
+.mini .side-art { display: block; width: calc(100cqh - 24px); border-radius: 14px; }
+.mini .thumb, .mini .stage, .mini .kicker { display: none; }
+.mini .head { align-items: flex-end; }
+.mini .title { font-size: 21px; -webkit-line-clamp: 1; margin: 0 0 2px; }
+.mini .artist { font-size: 11.5px; }
+.mini .meta { padding-inline: 0 !important; }
+.mini .foot { display: flex; align-items: center; gap: 10px; }
+.mini .progress { flex: 1; gap: 6px; }
+.mini .progress span { display: none; }
+.mini .controls { margin: 0; gap: 6px; }
+.mini .btn { width: 30px; height: 30px; }
+.mini .btn svg { width: 13px; height: 13px; }
+.mini .btn.play { width: 38px; height: 38px; }
+.mini .btn.play svg { width: 8px; height: 8px; }
+.mini .disc::after { background: radial-gradient(circle, transparent 0 3px, rgba(230,235,245,.92) 3.5px 7.5px, rgba(255,255,255,.25) 8px 10px, transparent 10.5px); }
+.mini .tools { top: -8px; right: -8px; }

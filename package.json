@@ -1,0 +1,15 @@
+{
+  "name": "miniplayer",
+  "version": "1.0.0",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/shortcut.ps1",
+    "icon": "python scripts/make-icon.py"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0"
+  },
+  "description": "A liquid-glass Spotify mini player widget for Windows: synced lyrics, beat-reactive effects, resizable."
+}

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <title>MiniPlayer</title>
+</head>
+<body>
+  <canvas class="glass" id="glass"></canvas>
+
+  <main id="card" class="idle">
+    <div class="drag"></div>
+    <div class="pulse" id="pulse"></div>
+    <div class="grain"></div>
+    <div class="sheen"></div>
+    <div class="rim"></div>
+    <div class="ripple" id="ripple"></div>
+
+    <div class="side-art" id="sideArt"></div>
+
+    <header class="head">
+      <div class="thumb" id="thumb"></div>
+      <div class="meta">
+        <span class="kicker"><i class="eq"><b></b><b></b><b></b></i><span id="status">Now playing</span></span>
+        <h1 class="title" id="title"></h1>
+        <p class="artist" id="artist"></p>
+      </div>
+      <div class="tools">
+        <button class="chip" id="lyricsToggle" aria-pressed="true" aria-label="Show lyrics" title="Lyrics on/off">
+          <svg viewBox="0 0 16 16"><path d="M3 4h10M3 8h7M3 12h9"/></svg>
+          <span>Lyrics</span>
+        </button>
+        <button class="close" id="close" aria-label="Close widget">
+          <svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="stage">
+      <div class="lyrics" id="lyrics"><div class="lines" id="lines"></div></div>
+      <div class="hero">
+        <div class="hero-art" id="heroArt"></div>
+      </div>
+      <div class="empty"><i class="blob"></i><p><em>Nothing</em> playing</p></div>
+    </section>
+
+    <footer class="foot">
+      <div class="progress">
+        <span id="cur">0:00</span>
+        <div class="track" id="track"><div class="bar"></div><i class="dot"></i></div>
+        <span id="dur">0:00</span>
+      </div>
+      <div class="controls">
+        <button class="btn" data-cmd="prev" aria-label="Previous">
+          <svg viewBox="0 0 24 24"><path d="M7 6v12M18 6.5v11a.6.6 0 0 1-.9.5L9 12.5a.6.6 0 0 1 0-1L17.1 6a.6.6 0 0 1 .9.5z"/></svg>
+        </button>
+        <button class="btn play" data-cmd="toggle" aria-label="Play or pause">
+          <i class="disc" id="disc"></i>
+          <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5.8v12.4a.7.7 0 0 0 1.1.6l9.6-6.2a.7.7 0 0 0 0-1.2L9.1 5.2a.7.7 0 0 0-1.1.6z"/></svg>
+          <svg class="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>
+        </button>
+        <button class="btn" data-cmd="next" aria-label="Next">
+          <svg viewBox="0 0 24 24"><path d="M17 6v12M6 6.5v11a.6.6 0 0 0 .9.5L15 12.5a.6.6 0 0 0 0-1L6.9 6a.6.6 0 0 0-.9.5z"/></svg>
+        </button>
+      </div>
+    </footer>
+
+    <div class="grip" id="grip" aria-label="Resize" title="Drag to resize">
+      <svg viewBox="0 0 10 10"><path d="M9 3L3 9M9 6.5L6.5 9"/></svg>
+    </div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
