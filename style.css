@@ -1,7 +1,5 @@
 ﻿:root {
   --accent: rgb(170, 160, 255);
-  --bass: 0;      /* 0..1, smoothed low-end energy, set from app.js */
-  --level: 0;     /* 0..1, overall loudness */
   --ease: cubic-bezier(.22, 1, .36, 1);
   --serif: 'Instrument Serif', Georgia, serif;
   --sans: 'Geist', 'Segoe UI Variable', system-ui, sans-serif;
