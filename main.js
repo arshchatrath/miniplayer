@@ -92,16 +92,17 @@ app.whenReady().then(() => {
   });
   ipcMain.on('resize-done', saveBounds);
   ipcMain.handle('lyrics', lyrics);
-  globalShortcut.register('Control+Alt+M', () => (win.isVisible() ? win.hide() : win.showInactive()));
+  globalShortcut.register('Control+Alt+M', () => win && (win.isVisible() ? win.hide() : win.showInactive()));
   startMedia();
 
   // Drag regions swallow mouse events, so hover is detected here from the cursor position.
   let hover = false;
-  setInterval(() => {
+  const hoverTimer = setInterval(() => {
     const c = screen.getCursorScreenPoint(), b = win.getBounds();
     const h = win.isVisible() && c.x >= b.x && c.x < b.x + b.width && c.y >= b.y && c.y < b.y + b.height;
     if (h !== hover) { hover = h; win.webContents.send('hover', h); }
   }, 120);
+  win.on('closed', () => { clearInterval(hoverTimer); win = null; }); // timer outlived the window -> "Object has been destroyed"
 });
 
 app.on('before-quit', () => { quitting = true; media?.kill(); });
