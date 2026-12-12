@@ -8,6 +8,9 @@ const clampW = s => Math.round(Math.min(MAX, Math.max(MIN_W, s || BASE)));
 const clampH = s => Math.round(Math.min(MAX, Math.max(MIN_H, s || BASE)));
 const posFile = () => path.join(app.getPath('userData'), 'position.json');
 let win, media, quitting = false;
+const mac = process.platform === 'darwin';
+// macOS 14.2+: lets screen capture carry system audio (beat effects).
+if (mac) app.commandLine.appendSwitch('enable-features', 'MacLoopbackAudioForScreenShare');
 
 function startBounds() {
   const area = screen.getPrimaryDisplay().workArea;
@@ -25,7 +28,9 @@ function startBounds() {
 const saveBounds = () => { const { x, y, width, height } = win.getBounds(); fs.writeFileSync(posFile(), JSON.stringify({ x, y, width, height })); };
 
 function startMedia() {
-  media = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'media.ps1')], { windowsHide: true });
+  media = mac
+    ? spawn(process.execPath, [path.join(__dirname, 'media-mac.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
+    : spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'media.ps1')], { windowsHide: true });
   let buf = '';
   media.stdout.setEncoding('utf8');
   media.stdout.on('data', d => {
@@ -62,7 +67,8 @@ app.whenReady().then(() => {
   win = new BrowserWindow({
     ...startBounds(), minWidth: MIN_W, minHeight: MIN_H, maxWidth: MAX, maxHeight: MAX,
     frame: false, resizable: true, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: true,
-    backgroundColor: '#00000000', backgroundMaterial: 'acrylic',
+    backgroundColor: '#00000000', backgroundMaterial: 'acrylic', // Windows
+    vibrancy: 'hud', visualEffectState: 'active',                 // macOS
     icon: path.join(__dirname, 'assets', 'icon.ico'),
     webPreferences: { preload: path.join(__dirname, 'preload.js') },
   });
@@ -77,17 +83,19 @@ app.whenReady().then(() => {
   win.on('moved', saveBounds);
   win.on('resized', saveBounds);
   win.webContents.on('did-finish-load', sendPos);
-  app.setLoginItemSettings({ openAtLogin: true, name: 'MiniPlayer', path: process.execPath, args: [app.getAppPath()] });
+  // macOS would register bare Electron.app (args are ignored there), so start-at-login is Windows-only.
+  if (!mac) app.setLoginItemSettings({ openAtLogin: true, name: 'MiniPlayer', path: process.execPath, args: [app.getAppPath()] });
+  if (mac) app.dock?.hide(); // a widget, like skipTaskbar on Windows
 
   ipcMain.on('control', (_, cmd) => { if (['toggle', 'next', 'prev'].includes(cmd)) media?.stdin.write(cmd + '\n'); });
   ipcMain.on('quit', () => app.quit());
   ipcMain.on('resize', (_, w, h) => { const b = win.getBounds(); win.setBounds({ x: b.x, y: b.y, width: clampW(w), height: clampH(h) }); });
   // The page gets the system's audio output (beat effects) and the screen the widget sits on (glass).
   // Both are used locally only; nothing leaves this machine.
-  session.defaultSession.setDisplayMediaRequestHandler((_, cb) => {
+  session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
     const id = String(screen.getDisplayMatching(win.getBounds()).id);
     desktopCapturer.getSources({ types: ['screen'] })
-      .then(s => cb({ video: s.find(x => x.display_id === id) || s[0], audio: 'loopback' }))
+      .then(s => cb({ video: s.find(x => x.display_id === id) || s[0], ...(req.audioRequested && { audio: 'loopback' }) }))
       .catch(() => cb({}));
   });
   ipcMain.on('resize-done', saveBounds);
@@ -105,4 +113,5 @@ app.whenReady().then(() => {
   win.on('closed', () => { clearInterval(hoverTimer); win = null; }); // timer outlived the window -> "Object has been destroyed"
 });
 
+app.on('window-all-closed', () => app.quit()); // macOS keeps apps alive otherwise; the dock is hidden
 app.on('before-quit', () => { quitting = true; media?.kill(); });
