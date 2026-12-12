@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const card = $('card');
 const root = document.documentElement.style; // --accent lives here
-const LYRIC_LEAD = 250; // ms: show a line slightly early, feels in sync
+const LYRIC_LEAD = 0; // ms tuning knob: >0 shows lines earlier, <0 later (e.g. Bluetooth latency)
 
 let state = null, trackKey = null, lastArt = null, lines = [], active = -1, zoom = 1;
 
@@ -119,18 +119,21 @@ function setActive(i) {
   $('lines').style.transform = `translateY(${view * .42 - el.offsetTop - el.offsetHeight / 2}px)`;
 }
 
-/* ---------------- audio: beat detection from system audio (Windows loopback) ---------------- */
+/* ---------------- audio: beat detection from system audio (loopback) ---------------- */
 let analyser = null, freq = null, bassAvg = .2, bass = 0, lastBeat = 0, lastShock = 0, accent = [170, 160, 255];
 const bands = [0, 0, 0];
-navigator.mediaDevices.getDisplayMedia({ audio: true, video: { frameRate: { max: 30 } } }).then(stream => {
+// System audio needs Windows or macOS 14.2+; without it, keep the glass and skip the beat.
+const capture = audio => navigator.mediaDevices.getDisplayMedia({ audio, video: { frameRate: { max: 30 } } });
+capture(true).catch(() => capture(false)).then(stream => {
   try { startGlass(stream.getVideoTracks()[0]); } catch (e) { console.warn("Glass off:", e); }
+  if (!stream.getAudioTracks().length) return console.warn('No audio capture; beat effects off.');
   const ctx = new AudioContext();
   analyser = ctx.createAnalyser();
   analyser.fftSize = 512;                         // 256 bins of ~94 Hz: plenty for a kick drum
   analyser.smoothingTimeConstant = .5;
   ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(analyser);
   freq = new Uint8Array(analyser.frequencyBinCount);
-}).catch(e => console.warn('No audio capture; beat effects off.', e));
+}).catch(e => console.warn('No screen capture; glass and beat effects off.', e));
 
 const avg = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += freq[i]; return s / ((b - a) * 255); };
 
